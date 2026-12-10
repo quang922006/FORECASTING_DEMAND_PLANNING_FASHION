@@ -1,0 +1,151 @@
+Lưới: 137,596 dòng | đủ điều kiện dự báo: 91,478
+Bán ở tháng ra mắt (cold start, không dự báo): 1,624 dòng, 1.44% lượng bán
+Bán sau > 12 tháng im lặng (bị bỏ sót): 405 dòng, 0.07% lượng bán
+Đặc trưng: ['lag_1', 'lag_2', 'lag_3', 'lag_6', 'lag_12', 'rolling_mean_3', 'rolling_mean_6', 'rolling_mean_12', 'rolling_std_6', 'ewm_03', 'zero_share_6', 'months_since_sale', 'month', 'year', 'post_2019', 'age_months', 'is_new', 'price', 'margin', 'category', 'segment', 'size', 'color', 'cat_lag_1', 'cat_lag_12', 'cat_rm_3', 'adi_class', 'abc']
+Nhóm ADI/CV² (SKU): {'intermittent': 467, 'lumpy': 396, 'erratic': 259, 'smooth': 209, 'few_data': 91}
+Validation 2021-01→2021-12: 10,001 dòng, 977 SKU (30s)
+Test 2022-01→2022-12: 9,261 dòng, 934 SKU (34s)
+Validation 2021: 10,001 dòng, tổng bán 47,731
+
+Validation (sắp theo WAPE) – dùng để CHỌN:
+                                             WAPE   Bias    MAE
+HGB full                                   0.419 -0.041  2.002
+HGB from 2019                              0.431 -0.043  2.059
+Hybrid (HGB / SBA cho intermittent+lumpy)  0.459  0.004  2.189
+naive (lag_1)                              0.504  0.006  2.407
+Avg (HGB + SBA)                            0.529  0.057  2.526
+MA3                                        0.565  0.014  2.695
+seasonal naive (lag_12)                    0.660  0.134  3.152
+SBA                                        0.733  0.155  3.498
+
+=> Mô hình chọn: HGB full (biến thể HGB tốt nhất: HGB full)
+
+Test 2022: 9,261 dòng, 934 SKU, tổng bán 48,820
+Kết quả chính thức – HGB full: WAPE 0.368, bias -0.032
+
+Test – mọi mô hình (thứ tự theo validation, chỉ để tham khảo):
+                                             WAPE   Bias    MAE  chọn trên validation
+HGB full                                   0.368 -0.032  1.940                  True
+HGB from 2019                              0.380 -0.030  2.005                 False
+Hybrid (HGB / SBA cho intermittent+lumpy)  0.388 -0.018  2.048                 False
+naive (lag_1)                              0.476  0.008  2.510                 False
+Avg (HGB + SBA)                            0.491  0.025  2.589                 False
+MA3                                        0.512  0.016  2.700                 False
+seasonal naive (lag_12)                    0.680  0.122  3.582                 False
+SBA                                        0.710  0.082  3.742                 False
+
+WAPE theo abc:
+      naive (lag_1)    MA3  seasonal naive (lag_12)    SBA  HGB full  HGB from 2019  Hybrid (HGB / SBA cho intermittent+lumpy)  Avg (HGB + SBA)       n     sold
+abc                                                                                                                                                            
+A            0.458  0.505                    0.682  0.712     0.316          0.329                                      0.326            0.468  2276.0  20774.0
+B            0.461  0.486                    0.698  0.707     0.349          0.375                                      0.361            0.496  1755.0   8651.0
+C            0.623  0.629                    0.933  0.879     0.520          0.540                                      0.616            0.667  3699.0   7170.0
+new          0.432  0.474                    0.514  0.610     0.381          0.379                                      0.381            0.424  1531.0  12225.0
+
+WAPE theo adi_class:
+               naive (lag_1)    MA3  seasonal naive (lag_12)    SBA  HGB full  HGB from 2019  Hybrid (HGB / SBA cho intermittent+lumpy)  Avg (HGB + SBA)       n     sold
+adi_class                                                                                                                                                               
+erratic               0.518  0.571                    0.769  0.779     0.367          0.373                                      0.367            0.527  2741.0  14531.0
+few_data              0.775  0.695                    0.840  0.986     0.633          0.618                                      0.633            0.764   219.0    307.0
+intermittent          0.971  0.935                    1.332  1.271     0.843          0.873                                      1.271            1.033  1634.0   1061.0
+lumpy                 0.704  0.726                    1.038  1.305     0.617          0.641                                      1.305            0.938   814.0    788.0
+new                   0.432  0.474                    0.514  0.610     0.381          0.379                                      0.381            0.424  1531.0  12225.0
+smooth                0.432  0.459                    0.664  0.663     0.321          0.347                                      0.321            0.455  2322.0  19908.0
+
+WAPE theo category:
+             naive (lag_1)    MA3  seasonal naive (lag_12)    SBA  HGB full  HGB from 2019  Hybrid (HGB / SBA cho intermittent+lumpy)  Avg (HGB + SBA)       n     sold
+category                                                                                                                                                              
+Casual              0.530  0.543                    0.697  0.694     0.454          0.467                                      0.509            0.521   867.0   3081.0
+GenZ                0.594  0.628                    0.673  0.739     0.449          0.455                                      0.472            0.551   919.0   3985.0
+Outdoor             0.597  0.569                    0.693  0.659     0.434          0.445                                      0.462            0.514  2906.0  11183.0
+Streetwear          0.411  0.473                    0.674  0.726     0.325          0.338                                      0.339            0.472  4569.0  30571.0
+
+Tổng theo tháng 2022:
+          units_sold  naive (lag_1)     MA3  seasonal naive (lag_12)     SBA  HGB full  HGB from 2019  Hybrid (HGB / SBA cho intermittent+lumpy)  Avg (HGB + SBA)
+ym                                                                                                                                                              
+2022-01      2302.0         3438.0  2781.0                   2384.0  4296.0    1815.0         1761.0                                     1964.0           3055.0
+2022-02      3220.0         2305.0  2694.0                   3275.0  4137.0    2888.0         2924.0                                     3016.0           3513.0
+2022-03      5059.0         3270.0  3036.0                   5689.0  4064.0    4958.0         5090.0                                     5006.0           4511.0
+2022-04      6322.0         5096.0  3598.0                   7146.0  4161.0    6641.0         6271.0                                     6633.0           5401.0
+2022-05      5482.0         6360.0  4939.0                   6362.0  4350.0    5534.0         5655.0                                     5530.0           4942.0
+2022-06      5742.0         5509.0  5683.0                   6716.0  4448.0    5055.0         4995.0                                     5071.0           4752.0
+2022-07      4022.0         5759.0  5892.0                   4861.0  4575.0    4483.0         4571.0                                     4520.0           4529.0
+2022-08      4700.0         4123.0  5197.0                   5116.0  4620.0    4437.0         4858.0                                     4468.0           4529.0
+2022-09      3279.0         4772.0  4974.0                   3633.0  4685.0    3221.0         3149.0                                     3292.0           3953.0
+2022-10      2875.0         3360.0  4158.0                   2945.0  4631.0    2723.0         2653.0                                     2786.0           3677.0
+2022-11      2297.0         2908.0  3727.0                   2773.0  4500.0    2373.0         2357.0                                     2443.0           3437.0
+2022-12      3520.0         2332.0  2900.0                   3870.0  4366.0    3130.0         3079.0                                     3192.0           3748.0
+k (nhập/bán, train) = 1.1715
+
+Đánh giá tồn kho 2022:
+                                            WAPE tồn  WAPE Δtồn  Bias Δtồn
+oracle (bán thật)                            0.0020     0.4390     0.1175
+HGB full                                     0.0028     0.6165     0.0818
+HGB from 2019                                0.0028     0.6301     0.0842
+Hybrid (HGB / SBA cho intermittent+lumpy)    0.0029     0.6406     0.0970
+naive (lag_1)                                0.0031     0.6953     0.1269
+MA3                                          0.0034     0.7501     0.1349
+Avg (HGB + SBA)                              0.0034     0.7642     0.1456
+seasonal naive (lag_12)                      0.0041     0.9143     0.2537
+SBA                                          0.0044     0.9808     0.2094
+tồn không đổi                                0.0045     1.0000    -1.0000
+Giảm MAE khi xáo trộn từng đặc trưng (cao = quan trọng):
+ lag_1                1.457
+rolling_mean_3       0.793
+ewm_03               0.693
+price                0.443
+lag_12               0.366
+abc                  0.241
+rolling_mean_12      0.239
+rolling_mean_6       0.132
+cat_rm_3             0.126
+lag_2                0.082
+months_since_sale    0.065
+cat_lag_12           0.062
+category             0.044
+zero_share_6         0.040
+segment              0.039
+lag_3                0.028
+adi_class            0.020
+cat_lag_1            0.006
+age_months           0.004
+margin               0.003
+is_new               0.000
+month                0.000
+year                 0.000
+post_2019            0.000
+size                -0.002
+color               -0.012
+rolling_std_6       -0.015
+lag_6               -0.016
+
+Đã lưu: ['feature_importance.png', 'forecast_2022.png', 'forecast_2023_01.csv', 'forecast_2023_01.png', 'metrics_by_group.csv', 'metrics_overall.csv', 'metrics_stock.csv', 'metrics_validation.csv', 'predictions_2022.csv', 'run_log.txt']
+Độ phủ P10–P90 trên test 2022 (hiệu chỉnh trên validation 2021): 82.6% (mục tiêu 80%)
+Dự báo 2023-01: 772 SKU | tổng 2,207 đơn vị (bán 2022-12: 3,565, cùng kỳ 2022-01: 2,305)
+
+Theo category:
+             DỰ BÁO bán 2023-01  dự báo thấp (P10)  dự báo cao (P90)
+category                                                           
+Casual                   160.0               42.0             316.0
+GenZ                     157.0               40.0             321.0
+Outdoor                  675.0              214.0            1281.0
+Streetwear              1216.0              499.0            2161.0
+(Tổng các P10/P90 của từng SKU – không phải khoảng tin cậy của tổng.)
+
+Top 15 SKU bán nhiều nhất:
+  product_id      product_name   category nhóm ABC  bán 2022-12 (tháng trước)  bán 2022-01 (cùng kỳ)  DỰ BÁO bán 2023-01  dự báo thấp (P10)  dự báo cao (P90)  tồn cuối 2022-12  tồn dự kiến cuối 2023-01  số tháng tồn đủ bán
+        449  SaigonFlex UM-54 Streetwear        B                      116.0                  115.0               110.0               99.4             123.3            1115.0                    1134.0                 10.1
+        506  SaigonFlex UM-11 Streetwear        A                       44.0                   76.0                48.0               37.4              61.3            1128.0                    1136.0                 23.5
+       1177   MekongFit UE-13 Streetwear      new                       67.0                    NaN                44.8               34.2              58.1              41.0                      49.0                  0.9
+        470  SaigonFlex UM-75 Streetwear        C                       39.0                   25.0                33.3               22.6              46.5             229.0                     235.0                  6.9
+        719 HanoiStreet RP-07    Outdoor      new                       88.0                    NaN                26.3               15.7              39.6              38.0                      43.0                  1.4
+        720 HanoiStreet RP-08    Outdoor      new                       88.0                    NaN                25.1               14.5              38.4              36.0                      40.0                  1.4
+        451  SaigonFlex UM-56 Streetwear      new                       23.0                   44.0                24.9               14.2              38.1             221.0                     225.0                  8.9
+        407  SaigonFlex UM-12 Streetwear        A                       27.0                   41.0                24.1               13.5              37.4             391.0                     395.0                 16.2
+        428  SaigonFlex UM-33 Streetwear      new                       29.0                   26.0                23.8               13.2              37.1             121.0                     125.0                  5.1
+        461  SaigonFlex UM-66 Streetwear      new                       28.0                   45.0                23.6               13.0              36.9             220.0                     224.0                  9.3
+        816 HanoiStreet RS-20    Outdoor        A                       27.0                    0.0                23.4               12.7              36.6             319.0                     323.0                 13.7
+        711 HanoiStreet MA-18     Casual      new                       25.0                    NaN                22.4               11.7              35.6             129.0                     133.0                  5.8
+        585  SaigonFlex UC-50 Streetwear        A                       27.0                   17.0                21.5               10.8              34.7             344.0                     348.0                 16.0
+        651  SaigonFlex UC-16 Streetwear      new                       21.0                    NaN                21.5               10.8              34.7             153.0                     157.0                  7.1
+        408  SaigonFlex UM-13 Streetwear      new                       26.0                    NaN                21.2               10.6              34.5              43.0                      47.0                  2.0

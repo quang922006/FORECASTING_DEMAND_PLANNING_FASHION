@@ -1,0 +1,359 @@
+
+================================================================================
+0. TỔNG QUAN
+================================================================================
+       file   rows  cols       from         to
+  customers 121930     7 2012-01-17 2022-12-31
+  geography  39948     4                      
+  inventory  60247    17 2012-07-31 2022-12-31
+order_items 714669     7                      
+     orders 646945     8 2012-07-04 2022-12-31
+   payments 646945     4                      
+   products   2412     8                      
+ promotions     50    10 2013-01-31 2022-11-18
+    returns  39939     7 2012-07-11 2022-12-31
+    reviews 113551     7 2012-07-10 2022-12-31
+      sales   3833     3 2012-07-04 2022-12-31
+  shipments 566067     4 2012-07-04 2022-12-29
+web_traffic   3652     7 2013-01-01 2022-12-31
+products.product_id unique                         True
+orders.order_id unique                             True
+inventory (product_id, snapshot_date) unique       True
+order_items.order_id ⊂ orders                      True
+order_items.product_id ⊂ products                  True
+inventory.product_id ⊂ products                    True
+returns.order_id ⊂ orders                          True
+reviews.order_id ⊂ orders                          True
+
+================================================================================
+1. ĐỐI SOÁT NGUỒN
+================================================================================
+Công thức tồn[t] = tồn[t-1] + nhập − bán khớp: 100.0% (58,623 dòng)
+
+Tổng units_sold (inventory): 928,874
+Tổng quantity (order_items, mọi trạng thái): 3,213,143
+
+So với từng trạng thái đơn:
+                     tổng qty  units_sold/qty (tổng)  % dòng khớp đúng   corr
+cancelled           295813.0                  3.140             0.017  0.868
+created              36101.0                 25.730             0.002  0.486
+delivered          2563228.0                  0.362             0.032  0.986
+paid                 67224.0                 13.818             0.004  0.620
+returned            179250.0                  5.182             0.011  0.801
+shipped              68164.0                 13.627             0.004  0.624
+all_non_cancelled  2913967.0                  0.319             0.030  0.988
+
+Tỷ lệ units_sold / qty (không hủy) theo category:
+               count   25%    50%    75%
+category                               
+Casual       3267.0  0.25  0.314  0.424
+GenZ         4240.0  0.25  0.310  0.412
+Outdoor     19425.0  0.25  0.314  0.400
+Streetwear  28614.0  0.25  0.314  0.400
+
+Theo năm:
+ year
+2012    0.315
+2013    0.319
+2014    0.312
+2015    0.315
+2016    0.312
+2017    0.315
+2018    0.314
+2019    0.310
+2020    0.316
+2021    0.312
+2022    0.312
+
+sales.Revenue so với order_items (net, không hủy) và payments, theo ngày:
+  corr(Revenue, oi_net)   = 0.991, tỷ lệ tổng = 1.154
+  corr(Revenue, payments) = 0.992, tỷ lệ tổng = 1.048
+
+================================================================================
+2. CHẤT LƯỢNG DỮ LIỆU
+================================================================================
+             null cells  dup rows
+customers             0         0
+geography             0         0
+inventory             0         0
+order_items     1152816         0
+orders                0         0
+payments              0         0
+products              0         0
+promotions           40         0
+returns               0         0
+reviews               0         0
+sales                 0         0
+shipments             0         0
+web_traffic           0         0
+
+Cột có null:
+  order_items: promo_id=61.3%, promo_id_2=100.0%
+  promotions: applicable_category=80.0%
+
+inventory – mô tả:
+                      count    mean      std   min     50%      90%       99%       max
+stock_on_hand      60247.0  189.30   316.98  3.00   62.00   532.00   1525.08   2673.00
+units_received     60247.0   18.05    34.08  1.00    6.00    47.00    163.00    817.00
+units_sold         60247.0   15.42    28.40  1.00    6.00    39.00    135.00    670.00
+stockout_days      60247.0    1.16     1.62  0.00    1.00     2.00      7.00     28.00
+days_of_supply     60247.0  912.68  2587.62  5.20  240.00  1926.12  12030.00  68100.00
+fill_rate          60247.0    0.96     0.05  0.07    0.97     1.00      1.00      1.00
+sell_through_rate  60247.0    0.15     0.14  0.00    0.11     0.35      0.60      0.85
+stockout_flag = 1                             67.3%
+overstock_flag = 1                            76.3%
+stockout & overstock cùng = 1                 50.6%
+reorder_flag = 1                              0.0%
+stockout_days > 0                             67.3%
+stockout_flag == (stockout_days > 0)          100.0%
+fill_rate ≈ 1 − stockout_days/ngày            55.5%
+stock_on_hand = 0                             0.0%
+days_of_supply > 365                          38.6%
+stock_on_hand nhỏ nhất: 3
+days_of_supply ≈ stock/(sold/30): 100.0%
+
+order_items: quantity ≤ 0: 0 | unit_price ≤ 0: 0 | discount > giá trị dòng: 0
+promo_id_2 khác rỗng: 206
+
+================================================================================
+3. VÒNG ĐỜI SKU
+================================================================================
+SKU trong products: 2,412 | có trong inventory: 1,624 | chưa từng có trong inventory: 788
+SKU trong order_items nhưng không trong inventory: 0
+
+Số tháng có dữ liệu mỗi SKU:
+ count    1624.0
+mean       37.1
+std        33.2
+min         1.0
+25%        12.0
+50%        27.0
+75%        53.0
+max       126.0
+
+Tổng tháng khuyết (trong khoảng first→last): 25,456 | SKU có ít nhất 1 khuyết: 80.2%
+SKU kết thúc trước 2022-12: 73.9%
+SKU có < 12 tháng dữ liệu: 24.8% | < 24: 45.8%
+SKU-tháng có đơn nhưng không có dòng inventory: 1.1%
+
+Độ dài khoảng khuyết (tháng):
+ count    7099.0
+mean        3.6
+std         6.4
+min         1.0
+50%         2.0
+90%         8.0
+95%        12.0
+99%        33.0
+max        97.0
+
+================================================================================
+4. MẪU HÌNH NHU CẦU
+================================================================================
+Lưới: 85,703 dòng | tỷ lệ units_sold = 0: 29.7%
+
+Chỉ số mùa vụ (units_sold / SKU hoạt động, TB = 1):
+ month
+1     0.56
+2     0.69
+3     0.98
+4     1.45
+5     1.34
+6     1.38
+7     1.14
+8     1.25
+9     0.84
+10    0.72
+11    0.65
+12    1.04
+
+Tự tương quan chuỗi tổng / SKU: {1: 0.78, 2: 0.66, 3: 0.51, 6: 0.31, 12: 0.92, 24: 0.82}
+Tương quan units_sold với lag trong SKU (gộp): {1: 0.84, 3: 0.7, 12: 0.79}
+
+Phân loại ADI/CV²:
+ class
+intermittent      449
+erratic           407
+lumpy             359
+smooth            299
+quá ít dữ liệu    110
+
+ABC (80/15/5 theo units_sold):
+ units_sold
+A    297
+B    366
+C    961
+Top 20% SKU chiếm 82.1% units_sold
+
+Theo segment:
+                   sum   mean
+segment                     
+Activewear   298460.0  11.04
+All-weather   29378.0   7.01
+Balanced     135119.0  15.41
+Everyday     236495.0  13.17
+Performance  125619.0  10.61
+Premium       40874.0   8.85
+Standard      14234.0   2.96
+Trendy        48695.0   7.51
+
+================================================================================
+5. ĐỘNG THÁI TỒN KHO
+================================================================================
+Tỷ lệ tháng có nhập (trong tháng có dữ liệu): 100.0%
+Tỷ lệ tháng có nhập (trên lưới): 70.3%
+units_received / units_sold:
+ count    60247.00
+mean         1.09
+std          0.10
+min          1.00
+10%          1.00
+50%          1.08
+90%          1.24
+max          1.30
+corr(units_received, units_sold) cùng tháng: 0.998
+corr(units_received, units_sold tháng trước): 0.839
+
+Vòng quay và stockout theo category:
+             units_sold  avg_stock  turnover/năm  stockout_rate
+category                                                      
+Casual         31202.0      71.51          1.09           0.48
+GenZ           48695.0     105.19          0.86           0.49
+Outdoor       337510.0     181.22          0.72           0.46
+Streetwear    511467.0     156.12          0.91           0.48
+
+Tỷ lệ stockout theo nhóm tồn kho:
+ stock_q
+(2.999, 11.0]      0.690
+(11.0, 36.0]       0.683
+(36.0, 103.0]      0.666
+(103.0, 282.0]     0.666
+(282.0, 2673.0]    0.661
+
+================================================================================
+6. KHUYẾN MÃI VÀ GIÁ
+================================================================================
+promo_type                           {'percentage': 45, 'fixed': 5}
+promo_channel     {'all_channels': 19, 'online': 13, 'email': 7,...
+stackable_flag                                       {0: 38, 1: 12}
+applicable_category: {'(toàn sàn)': 40, 'Streetwear': 5, 'Outdoor': 5}
+
+units_sold TB/SKU-tháng có vs không khuyến mãi:
+ has_promo    False    True  uplift
+category                          
+Casual       7.012   6.361  -0.093
+GenZ         8.098   7.383  -0.088
+Outdoor     13.138  10.457  -0.204
+Streetwear  12.752  11.546  -0.095
+Trong cùng SKU: tháng có KM / không KM = 0.762
+
+Dòng đơn có giảm giá: 38.7% | có promo_id: 38.7%
+Tỷ lệ giảm giá (dòng có giảm):
+ count    250853.000
+mean          0.143
+std           0.053
+min           0.004
+25%           0.120
+50%           0.150
+75%           0.200
+max           0.200
+unit_price / price niêm yết:
+ count    648996.000
+mean          0.931
+std           0.109
+min           0.462
+25%           0.869
+50%           0.982
+75%           1.005
+max           1.104
+
+Độ co giãn giá trong SKU (≥12 tháng, 1166 SKU): -0.033
+
+================================================================================
+7. BẢNG PHỤ
+================================================================================
+Trễ hoàn trả (ngày): {'min': 5.0, '50%': 18.0, 'mean': 18.0, 'max': 31.0}
+
+Tỷ lệ hoàn trả (return_qty / qty không hủy) theo category:
+ category
+Casual        0.036
+GenZ          0.039
+Outdoor       0.038
+Streetwear    0.037
+
+Lý do:
+ return_reason
+wrong_size          0.350
+defective           0.201
+not_as_described    0.176
+changed_mind        0.174
+late_delivery       0.100
+
+Phân bố rating:
+ rating
+1    0.051
+2    0.080
+3    0.150
+4    0.321
+5    0.399
+
+web_traffic: 2013-01-01 → 2022-12-31, nguồn: {'organic_search': 1090, 'paid_search': 784, 'social_media': 632, 'email_campaign': 505, 'referral': 375, 'direct': 266}
+corr(sessions tháng t−k, units_sold tháng t): {0: 0.242, 1: 0.086, 2: -0.094, 3: -0.345}
+
+Cơ cấu device_type: {'mobile': 0.451, 'desktop': 0.4, 'tablet': 0.149}
+Cơ cấu order_source: {'organic_search': 0.281, 'paid_search': 0.219, 'social_media': 0.2, 'email_campaign': 0.12, 'referral': 0.1, 'direct': 0.08}
+order_status: {'delivered': 0.799, 'cancelled': 0.092, 'returned': 0.056, 'shipped': 0.021, 'paid': 0.021, 'created': 0.011}
+
+================================================================================
+8. TƯƠNG QUAN VỚI units_sold THÁNG t
+================================================================================
+                spearman với y  độ phủ
+rolling_mean_3           0.874   0.981
+lag_1                    0.864   0.981
+received_prev            0.864   0.981
+rolling_mean_6           0.859   0.981
+lag_2                    0.840   0.963
+rolling_std_6            0.820   0.963
+lag_3                    0.812   0.946
+lag_12                   0.766   0.796
+lag_6                    0.755   0.894
+ret_q_prev               0.570   0.981
+stock_prev               0.514   0.981
+age_months              -0.152   1.000
+month_cos               -0.107   1.000
+log_dos_prev            -0.091   0.684
+rating_prev             -0.066   0.380
+price                   -0.059   1.000
+stockout_prev            0.027   0.684
+margin                  -0.024   1.000
+sessions_prev            0.017   0.948
+month_sin                0.011   1.000
+promo_days              -0.008   1.000
+
+Cặp biến tương quan > 0.9 (đa cộng tuyến):
+ lag_1           rolling_mean_3    0.944
+                rolling_mean_6    0.908
+                received_prev     1.000
+lag_2           rolling_mean_3    0.951
+                rolling_mean_6    0.923
+lag_3           rolling_mean_3    0.945
+                rolling_mean_6    0.931
+lag_6           rolling_mean_6    0.912
+rolling_mean_3  rolling_mean_6    0.972
+                rolling_std_6     0.922
+rolling_mean_6  rolling_std_6     0.962
+received_prev   rolling_mean_3    0.943
+                rolling_mean_6    0.908
+
+units_sold TB theo thuộc tính tĩnh:
+  category: {'Streetwear': 11.79, 'Outdoor': 10.87, 'GenZ': 7.51, 'Casual': 6.48}
+  segment: {'Balanced': 15.41, 'Everyday': 13.17, 'Activewear': 11.04, 'Performance': 10.61, 'Premium': 8.85, 'Trendy': 7.51, 'All-weather': 7.01, 'Standard': 2.96}
+  size: {'XL': 11.36, 'S': 10.68, 'M': 10.66, 'L': 10.64}
+  color: {'purple': 13.12, 'white': 12.13, 'black': 11.58, 'orange': 11.54, 'green': 11.17, 'silver': 10.49, 'yellow': 10.46, 'blue': 9.35, 'pink': 9.33, 'red': 8.86}
+
+================================================================================
+9. THIẾT KẾ ĐÁNH GIÁ GỢI Ý
+================================================================================
+Lưới 2012-07 → 2022-12. Gợi ý: train ≤ 2021-12, test 2022-01 → 2022-12.
+Dòng test: 7,018 | SKU có trong test: 772
+Hình đã lưu: ['1_reconciliation.png', '2_distributions.png', '3_lifecycle.png', '4_demand_class.png', '4_seasonality.png', '4_trend.png', '5_flows.png', '6_promo.png', '8_correlation.png']
