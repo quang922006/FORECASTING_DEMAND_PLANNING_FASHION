@@ -1,0 +1,19 @@
+# Cấu hình chung cho các script trong scr/. Đổi xong phải chạy lại từ bước bị ảnh hưởng trở đi.
+
+data:
+  active_window_months: 12        # chỉ dự báo SKU đã bán trong bấy nhiêu tháng trước
+  structural_break: "2019-01"     # tháng sức bán bắt đầu giảm mạnh (từ EDA), dùng cho biến post_2019
+
+split:
+  validation_year: 2021           # chọn mô hình; mọi dữ liệu trước năm này là train
+  test_year: 2022                 # chỉ chấm điểm cuối
+
+models:
+  ridge:
+    alpha: 1.0                    # càng lớn thì mô hình càng đơn giản
+  xgboost:
+    objective: "count:poisson"    # hợp với số lượng bán: không âm, nhiều số 0
+    n_estimators: 400             # số cây
+    learning_rate: 0.05           # mỗi cây sửa lỗi bao nhiêu
+    max_depth: 6                  # độ sâu mỗi cây
+    random_state: 0               # cố định để chạy lại ra cùng kết quả

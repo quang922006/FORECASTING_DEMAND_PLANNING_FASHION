@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forecasting-inventory"
+version = "0.1.0"
+description = "Monthly sales and inventory forecasting per SKU"
+requires-python = ">=3.13"
+dynamic = ["dependencies"]
+
+[tool.setuptools]
+py-modules = []  # scripts only, no importable package
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
