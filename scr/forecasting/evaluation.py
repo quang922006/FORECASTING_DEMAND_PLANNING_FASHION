@@ -3,6 +3,7 @@
 Chạy: python scr/forecasting/evaluation.py   (sau baseline.py và train.py)
 Đọc:  processed_data/baseline_predictions.csv, model_predictions.csv
       (product_id, ym, units_sold, mỗi mô hình một cột)
+Ghi:  processed_data/evaluated_validation.csv, evaluated_test.csv
 """
 from pathlib import Path
 
@@ -52,7 +53,12 @@ def main():
     for label, year in SPLITS.items():
         part = df[df.ym.str.startswith(year)]
         print(f"\n{label} {year}: {len(part):,} rows, {(part.units_sold == 0).mean():.1%} with no sales (not in MAPE)")
-        print(pd.DataFrame({m: metrics(part.units_sold, part[m]) for m in df.columns.drop(KEYS)}).T.round(3).to_string())
+        table = pd.DataFrame([{"year": year, "model": m, **metrics(part.units_sold, part[m])}
+                              for m in df.columns.drop(KEYS)]).round(4)
+        print(table.drop(columns="year").to_string(index=False))
+        out = ROOT / "processed_data" / f"evaluated_{label.lower()}.csv"
+        table.to_csv(out, index=False)
+        print(f"Saved {out.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

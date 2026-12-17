@@ -17,3 +17,9 @@ models:
     learning_rate: 0.05           # mỗi cây sửa lỗi bao nhiêu
     max_depth: 6                  # độ sâu mỗi cây
     random_state: 0               # cố định để chạy lại ra cùng kết quả
+
+inventory:                        # 4 số dưới là GIẢ ĐỊNH, dữ liệu không có. Thay bằng số thật của cửa hàng.
+  service_level: 0.95             # xác suất không hết hàng trong lúc chờ hàng về
+  lead_time_months: 1             # đặt xong bao lâu thì hàng về
+  ordering_cost: 10000            # chi phí mỗi lần đặt một SKU, cùng đơn vị tiền với cột cogs
+  holding_cost_rate: 0.25         # chi phí giữ hàng mỗi năm, tính theo tỉ lệ giá vốn
