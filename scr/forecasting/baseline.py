@@ -19,6 +19,7 @@ OUT = ROOT / "processed_data" / "baseline_predictions.csv"
 
 START_YEAR = CONFIG["split"]["validation_year"]   # dự báo từ năm validation trở đi
 BASELINES = ["ma3", "seasonal_naive"]
+COLUMNS = ["product_id", "ym", "eligible", "units_sold", "year", "lag_12", "rolling_mean_3"]
 
 
 def add_baselines(df):
@@ -26,16 +27,20 @@ def add_baselines(df):
 
     SKU chưa đủ 12 tháng lịch sử thì seasonal_naive dùng tạm ma3.
     """
-    return df.assign(ma3=df.rolling_mean_3, seasonal_naive=df.lag_12.fillna(df.rolling_mean_3))
+    # Không cần học gì: lấy thẳng từ 2 đặc trưng đã tính sẵn
+    ma3 = df.rolling_mean_3
+    seasonal_naive = df.lag_12.fillna(ma3)
+    return df.assign(ma3=ma3, seasonal_naive=seasonal_naive)
 
 
 def main():
-    df = pd.read_csv(FEATURES, usecols=["product_id", "ym", "eligible", "units_sold", "year", "lag_12", "rolling_mean_3"])
-    df = add_baselines(df[df.eligible & (df.year >= START_YEAR)])
+    df = pd.read_csv(FEATURES, usecols=COLUMNS)
+    to_forecast = df.eligible & (df.year >= START_YEAR)   # SKU còn bán, từ năm validation trở đi
+    df = add_baselines(df[to_forecast])
     if df[BASELINES].isna().any().any():
         raise ValueError("baseline has missing forecasts")
 
-    future = df[df.units_sold.isna()]
+    future = df[df.units_sold.isna()]   # chưa có số thật = tháng cần dự báo
     print(f"Forecast {', '.join(future.ym.unique())}: {len(future):,} SKUs")
     print(future[BASELINES].sum().round(0).to_string())
 

@@ -2,7 +2,7 @@
 
 Mỗi tháng m từ đầu năm validation: huấn luyện lại trên mọi dữ liệu trước m, rồi dự báo m.
 
-Chạy: python scr/forecasting/train.py   (sau scr/features/build_features.py)
+Chạy: python scr/forecasting/models_prediction.py   (sau scr/features/build_features.py)
 Đọc:  processed_data/features.csv
 Ghi:  processed_data/model_predictions.csv
 Chấm điểm: scr/forecasting/evaluation.py
@@ -24,44 +24,54 @@ FEATURES = ROOT / "processed_data" / "features.csv"
 OUT = ROOT / "processed_data" / "model_predictions.csv"
 
 START = f"{CONFIG['split']['validation_year']}-01"   # tháng đầu tiên cần dự báo (đầu validation)
-NOT_FEATURES = ["product_id", "ym", "eligible", "units_sold"]
+NOT_FEATURES = ["product_id", "ym", "eligible", "units_sold"]   # không đưa vào X; units_sold là đáp án y
 CATEGORICAL = ["month", "category", "segment", "size", "color", "abc", "adi_class"]
 
 
 def make_ridge(numeric):
     """Ridge cần số liệu đầy đủ, cùng thang đo, và nhóm được đổi thành các cột 0/1."""
-    return make_pipeline(
-        make_column_transformer(
-            (make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), numeric),
-            (OneHotEncoder(handle_unknown="ignore"), CATEGORICAL)),
-        Ridge(**CONFIG["models"]["ridge"]))
+    numeric_steps = make_pipeline(SimpleImputer(strategy="median"), StandardScaler())   # điền ô trống, rồi chuẩn hóa
+    categorical_steps = OneHotEncoder(handle_unknown="ignore")                         # mỗi nhóm một cột 0/1
+    preprocess = make_column_transformer((numeric_steps, numeric), (categorical_steps, CATEGORICAL))
+    return make_pipeline(preprocess, Ridge(**CONFIG["models"]["ridge"]))   # tham số lấy từ config
 
 
 def make_xgboost():
     """XGBoost tự xử lý ô trống và cột category."""
-    return XGBRegressor(enable_categorical=True, **CONFIG["models"]["xgboost"])
+    return XGBRegressor(enable_categorical=True, **CONFIG["models"]["xgboost"])   # tham số lấy từ config
 
 
-def main():
+def load_data():
+    """Đọc đặc trưng, chỉ giữ SKU còn bán, đổi các cột nhóm về kiểu category (CSV không lưu kiểu này)."""
     df = pd.read_csv(FEATURES)
     df = df[df.eligible].copy()
     df[CATEGORICAL] = df[CATEGORICAL].astype("category")
-    features = df.columns.drop(NOT_FEATURES)
-    models = {"ridge": make_ridge(list(features.drop(CATEGORICAL))), "xgboost": make_xgboost()}
+    return df
 
-    results = []
-    for month in sorted(df.ym[df.ym >= START].unique()):
-        train, target = df[df.ym < month], df[df.ym == month]
-        result = target[["product_id", "ym", "units_sold"]].copy()
+
+def main():
+    df = load_data()
+    features = df.columns.drop(NOT_FEATURES)   # 28 cột đặc trưng = X
+    numeric = list(features.drop(CATEGORICAL))
+    models = {"ridge": make_ridge(numeric), "xgboost": make_xgboost()}
+
+    months = sorted(df.ym[df.ym >= START].unique())   # 2021-01 ... 2023-01
+    monthly_results = []
+    for month in months:
+        train = df[df.ym < month]          # mọi thứ TRƯỚC tháng đang dự báo
+        to_predict = df[df.ym == month]    # các SKU CỦA tháng đó
+        result = to_predict[["product_id", "ym", "units_sold"]].copy()   # giữ đáp án thật để chấm điểm sau
         for name, model in models.items():
             model.fit(train[features], train.units_sold)
-            result[name] = model.predict(target[features]).clip(min=0)   # Ridge có thể ra số âm
-        results.append(result)
-        print(f"{month}: trained on {len(train):,} rows, forecast {len(target):,} SKUs", flush=True)
+            result[name] = model.predict(to_predict[features]).clip(min=0)   # Ridge có thể ra số âm
+        monthly_results.append(result)
+        print(f"{month}: trained on {len(train):,} rows, forecast {len(to_predict):,} SKUs", flush=True)
 
-    results = pd.concat(results)
+    results = pd.concat(monthly_results)
     results.to_csv(OUT, index=False)
-    print(f"\nForecast total {month}:\n{result[list(models)].sum().round(0).to_string()}")
+
+    forecast_month, forecast = months[-1], monthly_results[-1]   # tháng cuối = tháng cần dự báo thật
+    print(f"\nForecast total {forecast_month}:\n{forecast[list(models)].sum().round(0).to_string()}")
     print(f"\nSaved {OUT.relative_to(ROOT)}: {len(results):,} rows")
 
 

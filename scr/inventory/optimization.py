@@ -1,6 +1,6 @@
 """Tính tồn kho an toàn (Safety Stock), điểm đặt hàng lại (ROP) và lượng đặt tối ưu (EOQ) cho từng SKU.
 
-Chạy: python scr/inventory/optimization.py   (sau scr/forecasting/train.py)
+Chạy: python scr/inventory/optimization.py   (sau scr/forecasting/models_prediction.py)
 Đọc:  processed_data/panel.csv, features.csv, model_predictions.csv; raw_data/Data/products.csv
 Ghi:  processed_data/inventory_plan.csv
 Giả định (mức phục vụ, thời gian chờ hàng, chi phí): mục inventory trong config/config.yaml
@@ -17,7 +17,11 @@ CONFIG = yaml.safe_load((ROOT / "config" / "config.yaml").read_text(encoding="ut
 PROCESSED = ROOT / "processed_data"
 PRODUCTS = ROOT / "raw_data" / "Data" / "products.csv"
 OUT = PROCESSED / "inventory_plan.csv"
-MODEL = "xgboost"
+MODEL = "xgboost"   # dùng dự báo của mô hình nào
+
+COUNT_COLUMNS = ["stock_on_hand", "safety_stock", "rop", "eoq", "order_qty"]   # các cột là số cái, làm tròn thành số nguyên
+OUTPUT_COLUMNS = ["product_id", "product_name", "size", "color", "forecast",
+                  "stock_on_hand", "safety_stock", "rop", "eoq", "order_now", "order_qty"]
 
 
 def eoq(annual_demand, ordering_cost, annual_holding_cost):
@@ -27,7 +31,8 @@ def eoq(annual_demand, ordering_cost, annual_holding_cost):
 
 def safety_stock(sigma, service_level, lead_time):
     """Hàng dự phòng cho lúc bán nhiều hơn dự báo. sigma: sai số dự báo một tháng; lead_time: số tháng."""
-    return NormalDist().inv_cdf(service_level) * sigma * lead_time ** 0.5
+    z = NormalDist().inv_cdf(service_level)   # 95% -> 1,645
+    return z * sigma * lead_time ** 0.5
 
 
 def reorder_point(monthly_demand, lead_time, safety):
@@ -40,50 +45,65 @@ def forecast_sigma(actual, past_forecast, forecast):
 
     Trên 2022 (phi đo từ 2021), cách này đủ hàng sát mức 95% hơn và tốn ít tồn hơn so với tính sigma riêng từng SKU.
     """
-    phi = ((actual - past_forecast) ** 2 - past_forecast).sum() / (past_forecast ** 2).sum()
-    return (forecast + max(phi, 0) * forecast ** 2) ** 0.5
+    squared_error = (actual - past_forecast) ** 2
+    phi = (squared_error - past_forecast).sum() / (past_forecast ** 2).sum()
+    phi = max(phi, 0)
+    return (forecast + phi * forecast ** 2) ** 0.5
 
 
 def check_formulas():
     """Ví dụ tính tay."""
+    # EOQ: căn(2×1200×100/6) = 200 | SS: 1,645×10×căn(4) = 32,897 | ROP: 50×2 + 30 = 130
     got = [eoq(1200, 100, 6), safety_stock(10, 0.95, 4), reorder_point(50, 2, 30)]
     if not np.allclose(got, [200, 32.897, 130], atol=1e-3):
         raise ValueError(f"inventory formulas are wrong: {got}")
 
 
-def main():
-    check_formulas()
-    predictions = pd.read_csv(PROCESSED / "model_predictions.csv")
-    month = predictions.ym.max()
-    past = predictions[predictions.units_sold.notna()]
+def load_plan(predictions, month):
+    """Mỗi SKU của tháng cần dự báo một dòng: dự báo, tồn kho, giá vốn, bán TB 12 tháng, tên sản phẩm."""
     plan = predictions[predictions.ym == month][["product_id", "ym", MODEL]].rename(columns={MODEL: "forecast"})
-
     panel = pd.read_csv(PROCESSED / "panel.csv", usecols=["product_id", "ym", "stock_on_hand", "cogs"])
     features = pd.read_csv(PROCESSED / "features.csv", usecols=["product_id", "ym", "rolling_mean_12"])
     products = pd.read_csv(PRODUCTS, usecols=["product_id", "product_name", "size", "color"])
-    plan = (plan.merge(panel, on=["product_id", "ym"], validate="one_to_one")
-                .merge(features, on=["product_id", "ym"], validate="one_to_one")
-                .merge(products, on="product_id", validate="one_to_one"))
 
+    plan = plan.merge(panel, on=["product_id", "ym"], validate="one_to_one")
+    plan = plan.merge(features, on=["product_id", "ym"], validate="one_to_one")
+    plan = plan.merge(products, on="product_id", validate="one_to_one")
+    return plan
+
+
+def main():
+    check_formulas()
+    predictions = pd.read_csv(PROCESSED / "model_predictions.csv")
+    month = predictions.ym.max()                          # tháng cần dự báo
+    past = predictions[predictions.units_sold.notna()]    # các tháng đã có số thật, để đo sai số
+    plan = load_plan(predictions, month)
+
+    # Safety Stock và ROP: khi nào đặt
     # shortcut: chỉ có dự báo 1 tháng nên nhân thẳng với lead time; lead time trên 1 tháng thì cần dự báo xa hơn
     lead_time = CONFIG["lead_time_months"]
     sigma = forecast_sigma(past.units_sold, past[MODEL], plan.forecast)
     safety = safety_stock(sigma, CONFIG["service_level"], lead_time)
-    plan["safety_stock"] = np.ceil(safety)
+    plan["safety_stock"] = np.ceil(safety)   # làm tròn lên: không giữ được nửa cái
     plan["rop"] = np.ceil(reorder_point(plan.forecast, lead_time, safety))
-    # EOQ dùng nhu cầu cả năm: trung bình 12 tháng qua, vì tháng dự báo có thể là mùa thấp điểm
-    plan["eoq"] = np.ceil(eoq(plan.rolling_mean_12 * 12, CONFIG["ordering_cost"], CONFIG["holding_cost_rate"] * plan.cogs))
 
+    # EOQ: mỗi lần đặt bao nhiêu
+    # EOQ dùng nhu cầu cả năm: trung bình 12 tháng qua, vì tháng dự báo có thể là mùa thấp điểm
+    annual_demand = plan.rolling_mean_12 * 12
+    holding_cost = CONFIG["holding_cost_rate"] * plan.cogs   # phí giữ 1 cái trong 1 năm
+    plan["eoq"] = np.ceil(eoq(annual_demand, CONFIG["ordering_cost"], holding_cost))
+
+    # Quyết định: tồn đã xuống tới ROP thì đặt
     plan["order_now"] = plan.stock_on_hand <= plan.rop
     # Tồn thấp hơn ROP quá nhiều thì một EOQ có thể chưa đủ kéo tồn lên lại ROP
-    plan["order_qty"] = np.maximum(plan.eoq, plan.rop - plan.stock_on_hand).where(plan.order_now, 0)
+    order_qty = np.maximum(plan.eoq, plan.rop - plan.stock_on_hand)
+    plan["order_qty"] = order_qty.where(plan.order_now, 0)   # không cần đặt thì 0
 
-    counts = ["stock_on_hand", "safety_stock", "rop", "eoq", "order_qty"]
-    if plan[counts + ["forecast"]].isna().any().any() or len(plan) != (predictions.ym == month).sum():
+    if plan[COUNT_COLUMNS + ["forecast"]].isna().any().any() or len(plan) != (predictions.ym == month).sum():
         raise ValueError("inventory plan has missing SKUs or values")
-    plan[counts] = plan[counts].astype(int)
+    plan[COUNT_COLUMNS] = plan[COUNT_COLUMNS].astype(int)
     plan["forecast"] = plan.forecast.round(1)
-    plan = plan[["product_id", "product_name", "size", "color", "forecast", *counts[:4], "order_now", "order_qty"]]
+    plan = plan[OUTPUT_COLUMNS]
     plan.sort_values("forecast", ascending=False).to_csv(OUT, index=False)
 
     print(f"{month}: {len(plan):,} SKUs, {plan.order_now.sum():,} need an order now, {plan.order_qty.sum():,} units in total")
