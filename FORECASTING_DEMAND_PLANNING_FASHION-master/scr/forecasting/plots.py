@@ -1,6 +1,7 @@
 """Vẽ ảnh kết quả cho một mô hình, lưu vào figures/<tên mô hình>/.
 
-Chạy: python scr/forecasting/plots.py ridge   (sau train.py; không ghi tên thì vẽ ridge)
+Chạy: python scr/forecasting/plots.py xgboost   (sau models_prediction.py; không ghi tên thì vẽ xgboost, mô hình tốt nhất)
+      python scr/forecasting/plots.py ridge     (vẽ cho ridge)
 Đọc:  processed_data/model_predictions.csv, raw_data/Data/products.csv
 """
 import argparse
@@ -86,7 +87,7 @@ def main():
     df = pd.read_csv(PREDICTIONS)
     models = list(df.columns.drop(["product_id", "ym", "units_sold"]))
     parser = argparse.ArgumentParser()
-    parser.add_argument("model", nargs="?", default="ridge", choices=models)
+    parser.add_argument("model", nargs="?", default="xgboost", choices=models)
     model = parser.parse_args().model
 
     out = ROOT / "figures" / model
