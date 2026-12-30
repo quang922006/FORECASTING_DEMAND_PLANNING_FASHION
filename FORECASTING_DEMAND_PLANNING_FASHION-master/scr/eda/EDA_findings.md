@@ -1,70 +1,74 @@
-# EDA – Tóm tắt phát hiện và quyết định
+# Tóm tắt EDA
 
-Nguồn: `raw_data/Data`. Biến mục tiêu: `inventory.units_sold`, grain (`product_id`, tháng).
-Code: `EDA.ipynb` (bản script: `EDA.py`). Hình: `eda_figures/`. Log đầy đủ: `eda_output.txt`.
+**Bài toán:** Tối ưu quyết định nhập hàng theo từng SKU dựa trên dự báo nhu cầu, nhằm giảm tồn kho dư thừa cho doanh nghiệp thời trang online.
 
-## 1. Đối soát nguồn
+Phân tích đầy đủ kèm biểu đồ: `EDA.ipynb` (bản script: `EDA.py`). Số liệu chi tiết: `eda_output.txt`. Dữ liệu từ 07/2012 đến 12/2022.
 
-- `units_sold` bằng khoảng **31%** số lượng đặt trong `order_items` (không tính đơn hủy). Tỷ lệ này ổn định theo mọi category (trung vị 0,310–0,314) và theo mọi năm 2012–2022 (0,310–0,319). Tương quan giữa hai nguồn là 0,988.
-- Vì vậy `units_sold` là một phiên bản thu nhỏ có hệ số gần như cố định của số lượng đặt hàng, không phải một nguồn mâu thuẫn. Chọn nó làm biến mục tiêu là an toàn. Các đặc trưng lấy từ `order_items` vẫn dùng được, vì có cùng hình dạng.
-- Công thức `tồn[t] = tồn[t-1] + nhập − bán` khớp 100% (58.623 dòng).
-- `sales.Revenue` bằng 1,154 lần doanh thu thuần của `order_items` và 1,048 lần `payments` (tương quan 0,99). Không dùng `sales.csv` cho bài toán này.
+## Ba kết luận chính
 
-## 2. Chất lượng dữ liệu
+1. **Doanh nghiệp đang thừa hàng rất nhiều.** Khoảng 91% giá trị tồn kho là hàng thừa (810 trên 887 triệu theo giá vốn).
+2. **Nguyên nhân trực tiếp là nhập luôn nhiều hơn bán.** Mỗi năm nhập nhiều hơn bán 15–18%, kể cả khi kho đã đầy.
+3. **Nhu cầu có quy luật nên dự báo được.** Lượng bán theo mùa rõ rệt và gắn chặt với lịch sử bán gần đây.
 
-- Không có dòng trùng. Giá trị thiếu chỉ có ở `promo_id` (61,3%, nghĩa là không có khuyến mãi), `promo_id_2` (chỉ 206 dòng có giá trị) và `applicable_category` (80%, nghĩa là áp dụng toàn sàn).
-- `days_of_supply` được tính đúng bằng `stock / (sold/30)` (khớp 100%). Đây là cột dẫn xuất. Chỉ được dùng giá trị của tháng trước.
-- `stockout_flag` trùng hoàn toàn với `stockout_days > 0`. `reorder_flag` luôn bằng 0, nên bỏ.
-- `stockout_days` **không liên quan đến mức tồn kho**: tỷ lệ hết hàng là 69% ở nhóm tồn thấp nhất và 66% ở nhóm tồn cao nhất, trong khi tồn kho không bao giờ dưới 3. 50,6% dòng vừa bị gắn cờ hết hàng vừa bị gắn cờ tồn dư. Cột này trông giống nhiễu ngẫu nhiên.
-- `fill_rate` chỉ khớp với `1 − stockout_days/số ngày` ở 55,5% số dòng.
+> **Hướng giải quyết:** ngừng nhập SKU còn thừa. Chỉ nhập khi tồn xuống dưới điểm đặt hàng lại, với số lượng dựa trên dự báo.
 
-## 3. Vòng đời SKU
+![Nhập, bán và tồn kho](eda_figures/5_flows.png)
 
-- Có 2.412 SKU trong `products`. Chỉ 1.624 SKU có dữ liệu tồn kho. 788 SKU còn lại chưa từng bán.
-- Số tháng có dữ liệu mỗi SKU: trung vị 27, ít nhất 1, nhiều nhất 126. 24,8% SKU có dưới 12 tháng, 45,8% có dưới 24 tháng.
-- Có 7.099 khoảng khuyết, tổng cộng 25.456 tháng. 80,2% SKU có ít nhất một khoảng khuyết. Độ dài khoảng khuyết: trung vị 2 tháng, p95 là 12, dài nhất 97. Tháng khuyết đúng là tháng không bán: chỉ 1,1% tháng có đơn hàng mà không có dòng tồn kho.
-- 73,9% SKU kết thúc trước 2022-12. Vì vậy lưới tháng chạy từ tháng đầu đến **tháng cuối của từng SKU**, không kéo đến 2022-12. Lưới có 85.703 dòng, 29,7% trong đó là tháng bán bằng 0.
+## 1. Tồn kho đang ở mức nào?
 
-## 4. Mẫu hình nhu cầu
+| Tình trạng SKU | Nghĩa là | Số SKU | Giá trị tồn (triệu) |
+|---|---|---:|---:|
+| Tồn thừa | Tồn đủ bán hơn 3 tháng | 691 | 588 |
+| Hàng chết | 12 tháng không bán được cái nào | 852 | 291 |
+| Bình thường | Còn lại | 81 | 8 |
 
-- **Mùa vụ mạnh:** đỉnh từ tháng 4 đến tháng 6 (chỉ số 1,34–1,45), đáy tháng 1 (0,56). Tự tương quan ở độ trễ 12 tháng là 0,92.
-- **Gãy cấu trúc 2018–2019:** tổng doanh số giảm khoảng một nửa, trong khi số SKU đang bán lại tăng. Nghĩa là doanh số trung bình mỗi SKU giảm mạnh. Mô hình huấn luyện trên toàn bộ lịch sử sẽ dự báo quá cao.
-- Outdoor có đỉnh đơn lẻ vào tháng 12 hằng năm.
-- Phân loại ADI/CV²: intermittent 449, erratic 407, lumpy 359, smooth 299, quá ít dữ liệu 110. Đa số SKU có nhu cầu không đều.
-- Phân tích ABC: 20% SKU hàng đầu chiếm 82,1% doanh số. Nhóm A có 297 SKU, B có 366, C có 961.
+- Tổng tồn tăng liên tục, từ khoảng 33.000 sản phẩm (cuối 2012) lên 198.000 (cuối 2022).
+- Streetwear chứa khoảng 81% giá trị hàng thừa.
 
-## 5. Động thái tồn kho
+![Hàng thừa](eda_figures/5_excess.png)
 
-- Tỷ lệ `units_received / units_sold` luôn nằm trong khoảng **1,00 đến 1,30** (trung vị 1,08). Tương quan cùng tháng là 0,998, và tháng nào có dữ liệu cũng có hàng nhập. Lượng nhập được sinh ra từ lượng bán của chính tháng đó, không phải đơn đặt hàng có lead time.
-- Do nhập luôn lớn hơn hoặc bằng bán, **tồn kho không bao giờ giảm**. Vòng quay tồn kho dưới 1 lần mỗi năm ở mọi category (0,72–1,09).
-- Hệ quả: tồn kho dự báo xấp xỉ `tồn[t-1] + (hệ số nhập − 1) × bán_dự_báo[t]`, với hệ số nhập khoảng 1,09. Độ khó của bài toán nằm hoàn toàn ở việc dự báo `units_sold`.
+## 2. Nhu cầu có quy luật gì?
 
-## 6. Khuyến mãi và giá
-
-- 50 chương trình: 40 áp dụng toàn sàn, 5 cho Streetwear, 5 cho Outdoor. 38,7% dòng đơn có giảm giá. Tỷ lệ giảm đúng (`discount_amount / (unit_price × quantity)`) có trung vị 15%, tối đa 20%.
-- Tháng có khuyến mãi lại có doanh số **thấp hơn** tháng không có, từ −9% đến −20%. Trong cùng một SKU, tỷ lệ là 0,76. Có thể khuyến mãi hay rơi vào mùa thấp điểm. Đây là giả thuyết, chưa kiểm chứng.
-- Độ co giãn theo giá trong cùng SKU là −0,03, gần bằng 0. Giá gần như không ảnh hưởng đến doanh số.
-
-## 7. Bảng phụ
-
-- Tỷ lệ hoàn trả là 3,6–3,9%, gần như bằng nhau ở mọi category. Hàng trả về sau 5 đến 31 ngày, trung vị 18. Lý do chính là sai size (35%).
-- Rating: 72% là 4–5 sao. Không có tương quan với doanh số tháng sau (−0,07).
-- `web_traffic` tương quan yếu với doanh số (0,24 cùng tháng). Không đáng đưa vào mô hình.
-
-## 8. Đặc trưng
-
-- Mạnh nhất: `rolling_mean_3` (0,874), `lag_1` (0,864), `lag_2` (0,840), `lag_12` (0,766). Lag 12 có ý nghĩa nhờ mùa vụ.
-- `received_prev` trùng với `lag_1` (tương quan 1,0), nên bỏ.
-- Gần như không có tác dụng: `promo_days`, `price`, `margin`, `sessions_prev`, `rating_prev`, `stockout_prev` (|ρ| < 0,11).
-- Các lag và rolling đa cộng tuyến với nhau (ρ > 0,9). Mô hình cây xử lý được, nhưng hồi quy tuyến tính thì cần chọn bớt.
-
-## 9. Quyết định cho Bước 1–3
-
-| Bước | Quyết định |
+| Phát hiện | Số liệu |
 |---|---|
-| 1 | Lưới từ tháng đầu đến tháng cuối của từng SKU. Tỷ lệ giảm giá tính theo giá trị dòng. Giá lấy từ giá thực tế trung bình tháng. |
-| 2 | **Bỏ hiệu chỉnh nhu cầu.** `stockout_days` và `fill_rate` không đáng tin, nên dùng `units_sold` gốc. |
-| 3 | Bỏ `received_prev`, `reorder_flag`, `days_of_supply` cùng tháng. Thêm biến xử lý gãy cấu trúc (năm, hoặc chỉ train từ 2019). Cân nhắc biến đổi `log1p` cho biến mục tiêu. Cân nhắc mô hình riêng cho nhóm SKU nhu cầu không đều và nhóm có ít lịch sử. |
-| Đánh giá | Train đến 2021-12, test 2022-01 → 2022-12 (7.018 dòng, 772 SKU). Thước đo: WAPE và bias. |
+| Mùa cao điểm | Tháng 4–6, cao hơn trung bình 34–45% |
+| Mùa thấp điểm | Tháng 1, thấp hơn trung bình 44% |
+| Sụt giảm lớn | Năm 2019 bán ít hơn 2018 khoảng 40%, đến 2022 chưa hồi phục |
+| Bán tập trung | 20% SKU chiếm 82% lượng bán |
+| Bán không đều | Chỉ 299 trên 1.624 SKU có nhu cầu đều đặn |
 
-**Giả định và giới hạn:** dữ liệu có dấu hiệu là dữ liệu tổng hợp: tỷ lệ cố định 31%, nhập bằng bán nhân hệ số 1,0–1,3, cờ hết hàng như nhiễu. Không có lead time nhà cung cấp. Kết quả chỉ đúng trong phạm vi cách bộ dữ liệu này được tạo ra.
+Dữ liệu không cho biết vì sao lượng bán giảm từ 2019.
+
+## 3. Thông tin nào giúp dự báo?
+
+| Hữu ích | Gần như không hữu ích |
+|---|---|
+| Lượng bán 1–3 tháng gần nhất | Giá, biên lợi nhuận |
+| Lượng bán cùng tháng năm ngoái | Khuyến mãi |
+| | Đánh giá, lượt truy cập web, số ngày hết hàng |
+
+**Về khuyến mãi:** tháng có khuyến mãi bán ít hơn tháng không có, nhưng lịch khuyến mãi gần như cố định mỗi năm nên có thể chỉ do mùa vụ. Hiện chưa có bằng chứng rằng giảm giá giúp xả hàng tồn.
+
+## 4. Dữ liệu có tin được không?
+
+- **Dùng được:** `units_sold`, `units_received`, `stock_on_hand`. Ba cột này khớp nhau 100%.
+- **Không nên dùng:** `stockout_days`, `stockout_flag`, `fill_rate` (hơn nửa số dòng vừa báo hết hàng vừa báo tồn dư) và `reorder_flag` (luôn bằng 0).
+- **Cần biết:** `units_sold` chỉ bằng khoảng 31% số lượng trong đơn hàng, ổn định qua mọi năm. Dữ liệu không giải thích lý do, nên không quy đổi ra doanh thu toàn công ty.
+
+## 5. Từ phát hiện đến cách làm
+
+| Phát hiện | Project xử lý thế nào |
+|---|---|
+| Nhiều tháng SKU không bán | Thêm tháng thiếu với lượng bán 0 |
+| SKU ngừng quá 12 tháng khó bán lại | Không dự báo các SKU này |
+| Mùa vụ mạnh | Dùng tháng và lượng bán cùng tháng năm ngoái |
+| Lượng bán giảm từ 2019 | Thêm biến `post_2019` và `year` |
+| Nhiều SKU ít lịch sử | Một mô hình học chung từ mọi SKU |
+| Nhu cầu thất thường | Cộng tồn kho an toàn |
+| Nhập không nhìn vào tồn hiện có | Chỉ đặt hàng khi tồn xuống tới điểm đặt hàng lại |
+
+## 6. Giới hạn
+
+- Dữ liệu có dấu hiệu là **dữ liệu mô phỏng**, nên kết luận chỉ đúng trong phạm vi bộ dữ liệu này.
+- Không có mã cửa hàng, thời gian chờ hàng, chi phí đặt hàng, chi phí lưu kho và đơn vị tiền tệ. Các con số này trong `config.yaml` là giả định.
+- Ngưỡng 3 tháng (hàng thừa) và 12 tháng (hàng chết) là quy ước. Đổi ngưỡng thì tỷ lệ 91% cũng đổi.
